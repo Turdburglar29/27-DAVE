@@ -18,7 +18,7 @@ public class BluePID extends OpMode {
     public static DcMotor intake;
     private Follower follower;
     private DcMotorEx shooter1;
- // private DcMotorEx shooter2;
+    private DcMotorEx shooter2;
     private Servo ballholder;
     private Servo rightsideofflower;
     private Servo leftflowerjohnegbert;
@@ -45,9 +45,9 @@ public class BluePID extends OpMode {
         shooter1 = hardwareMap.get(DcMotorEx.class, "shooter1");
         shooter1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooter1.setDirection(DcMotorSimple.Direction.FORWARD);
-      /*shooter2 = hardwareMap.get(DcMotorEx.class, "shooter2");
+        shooter2 = hardwareMap.get(DcMotorEx.class, "shooter2");
         shooter2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        shooter2.setDirection(DcMotorSimple.Direction.REVERSE);*/
+        shooter2.setDirection(DcMotorSimple.Direction.FORWARD);
         ballholder = hardwareMap.get(Servo.class, "ballholder");
         rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
         leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
@@ -117,7 +117,7 @@ public class BluePID extends OpMode {
 //flower intake bar
         if (gamepad1.dpad_down) {
             rightsideofflower.setPosition(1); //high
-            leftflowerjohnegbert.setPosition(0.8); //low
+            leftflowerjohnegbert.setPosition(0); //low
         }else {
             rightsideofflower.setPosition(0); //high
             leftflowerjohnegbert.setPosition(1); //low
@@ -136,27 +136,23 @@ public class BluePID extends OpMode {
                 ballHolderTimerActive = false;
             }
         }
-//PID Set Shooter Speed
-        if (gamepad1.dpad_down) {
-        rightsideofflower.setPosition(.9); //high
-        leftflowerjohnegbert.setPosition(.0); //low
-        }
 //Velocity Set
         double targetVelocity = 0; //resets velocity input
         if (gamepad1.square) {
-            targetVelocity = 760;
+            targetVelocity = 620;
         }
         else if (gamepad1.cross) {
-            targetVelocity = 640;
+            targetVelocity = 600;
         }
         else if (gamepad1.circle) {
-            targetVelocity = 620;
+            targetVelocity = 580;
         }
 //PID Set Shooter Speed
         if (targetVelocity > 0) {
             double measuredVelocity = shooter1.getVelocity();
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
+            shooter2.setPower(shooterPower);
 //Shooter check
             shooterReady = measuredVelocity >= targetVelocity - 20 && measuredVelocity <= targetVelocity + 20;;
             if (shooterReady) {
@@ -166,6 +162,7 @@ public class BluePID extends OpMode {
             }
         } else {
             shooter1.setPower(0);
+            shooter2.setPower(0);
             if (!gamepad1.right_bumper && !gamepad1.left_bumper) {
                 intake.setPower(0);
             }
