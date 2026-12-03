@@ -150,7 +150,7 @@ public class GardenBlue1shoot extends OpMode {
 // STOP INTAKE AFTER PATH 2
         if (!intakeStoppedAfterPath2 && autoContinued && follower.pathIndex() == 1) {
             intake.setPower(1);
-            ballholder.setPosition(0.1);
+            ballholder.setPosition(0.6);
             intakeStoppedAfterPath2 = true;
         }
 // SECOND SHOT AFTER PATH 3
