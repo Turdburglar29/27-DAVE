@@ -27,8 +27,12 @@ public class BluePID extends OpMode {
     private boolean shooterReady = false;
     private double kF = 0.34 / 800.0; // (first number percent power) / (velocity set)
     private double kP = 0.0000;
+    private double kI = 0.0;
     private double kD = 0.00000;
+    private double integralError = 0;
+    private static final double MAX_INTEGRAL_ERROR = 1000.0;
     private double lastError = 0;
+    private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
 //auto turn PID
     private double headingKp = 1.5;
@@ -66,8 +70,11 @@ public class BluePID extends OpMode {
         long now = System.nanoTime();
         double dt = (now - lastTime) / 1e9;
         double error = targetVel - measuredVel;
+        integralError = Math.max(-MAX_INTEGRAL_ERROR,
+                Math.min(MAX_INTEGRAL_ERROR, integralError + error * dt));
         double derivative = (error - lastError) / Math.max(dt, 0.001);
-        double power = (kF * targetVel) + (kP * error) + (kD * derivative);
+        double power = (kF * targetVel) + (kP * error)
+                + (kI * integralError) + (kD * derivative);
         lastError = error;
         lastTime = now;
         return Math.max(-1.0, Math.min(1.0, power));
@@ -111,8 +118,6 @@ public class BluePID extends OpMode {
 //Outtake
         if (gamepad1.right_bumper) {
             intake.setPower(-1);
-        } else {
-            intake.setPower(0);
         }
 //flower intake bar
         if (gamepad1.dpad_down) {
@@ -122,19 +127,17 @@ public class BluePID extends OpMode {
             rightsideofflower.setPosition(0); //high
             leftflowerjohnegbert.setPosition(1); //low
         }
-//Intake /w ballholder delayed released
-        if (gamepad1.left_bumper) {
-            intake.setPower(1);
+//Ball holder moves to feed position while triangle or left bumper is held.
+        if (gamepad1.triangle || gamepad1.left_bumper) {
             ballholder.setPosition(.1);
             ballHolderReleaseTime = System.currentTimeMillis();
             ballHolderTimerActive = true;
+        } else if (ballHolderTimerActive &&
+                System.currentTimeMillis() - ballHolderReleaseTime < BALL_HOLDER_DELAY_MS) {
+            ballholder.setPosition(.1);
         } else {
-            if (ballHolderTimerActive &&
-                    System.currentTimeMillis() - ballHolderReleaseTime < BALL_HOLDER_DELAY_MS) {ballholder.setPosition(.1);
-            } else {
-                ballholder.setPosition(.6);
-                ballHolderTimerActive = false;
-            }
+            ballholder.setPosition(.6);
+            ballHolderTimerActive = false;
         }
 //Velocity Set
         double targetVelocity = 0; //resets velocity input
@@ -149,6 +152,12 @@ public class BluePID extends OpMode {
         }
 //PID Set Shooter Speed
         if (targetVelocity > 0) {
+            if (targetVelocity != lastTargetVelocity) {
+                lastError = 0;
+                integralError = 0;
+                lastTime = System.nanoTime();
+                lastTargetVelocity = targetVelocity;
+            }
             double measuredVelocity = shooter1.getVelocity();
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
@@ -161,11 +170,23 @@ public class BluePID extends OpMode {
                 intake.setPower(0);
             }
         } else {
+            lastError = 0;
+            integralError = 0;
+            lastTargetVelocity = 0;
+            lastTime = System.nanoTime();
             shooter1.setPower(0);
             shooter2.setPower(0);
             if (!gamepad1.right_bumper && !gamepad1.left_bumper) {
                 intake.setPower(0);
             }
+        }
+        // Give manual intake and outtake commands priority over shooter-ready feeding.
+        if (gamepad1.left_bumper) {
+            intake.setPower(1);
+        } else if (gamepad1.right_bumper) {
+            intake.setPower(-1);
+        } else if (targetVelocity == 0 || !shooterReady) {
+            intake.setPower(0);
         }
 //Manual X & Y reset
         if (gamepad1.optionsWasPressed()) {
