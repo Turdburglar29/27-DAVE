@@ -121,8 +121,8 @@ public class BluePID extends OpMode {
         }
 //flower intake bar
         if (gamepad1.dpad_down) {
-            rightsideofflower.setPosition(1); //high
-            leftflowerjohnegbert.setPosition(0); //low
+            rightsideofflower.setPosition(0.9); //high
+            leftflowerjohnegbert.setPosition(0.1); //low
         }else {
             rightsideofflower.setPosition(0); //high
             leftflowerjohnegbert.setPosition(1); //low
