@@ -94,7 +94,7 @@ public class BluePID extends OpMode {
             }
             turn = error * headingKp;
         }
-//auto aim left
+//auto aim left add correct x/y for blue side targets
         if (gamepad1.dpad_left) {
             double targetHeading = Math.toRadians(90);
             double error = targetHeading - follower.pose().heading();
