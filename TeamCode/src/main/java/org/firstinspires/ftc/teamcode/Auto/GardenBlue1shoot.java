@@ -27,16 +27,24 @@ public class GardenBlue1shoot extends BaseAuto {
     private State state = State.START_PATH1;
     private final PoseFactory p = PoseFactory.degrees();
 
-    // Poses & Paths
+    // Flywheel Speeds (Separate speeds for first and second shot)
+    public static double FIRST_SHOT_VELOCITY = 580;     // Lowered from 600 to prevent overshooting height
+    public static double FIRST_SHOT_MIN_READY = 560;
+
+    public static double SECOND_SHOT_VELOCITY = 600;    // Speed for second shot after garden return
+    public static double SECOND_SHOT_MIN_READY = 560;
+
+    // Ballholder Servo Positions
+    public static double BALLHOLDER_SHOOT_POS = 0.6;  // UP
+    public static double BALLHOLDER_INTAKE_POS = 0.1; // DOWN (0.1)
+
+    // Field Poses
     private final Pose start = p.of(79.2689, 132.8973, 90);
-    private final Pose path1 = p.of(79.2689, 129.4529, 90);
-    private final Pose point2Start = p.of(79.2689, 129.4529, 90);
+    private final Pose path1 = p.of(85, 131, 90);
     private final Pose point2 = p.of(136, 132, 70);
     private final Pose point2Control1 = p.of(111.85, 125.55, 70);
-    private final Pose point3Start = p.of(138.3267, 133.2436, 90);
-    private final Pose point3 = p.of(79.2378, 129.7942, 90);
+    private final Pose point3 = p.of(85, 131, 90);
     private final Pose point3Control1 = p.of(118.2524, 125.5067, 0);
-    private final Pose point4Start = p.of(79.2378, 129.7942, 90);
     private final Pose point4 = p.of(126.1732, 94.3546, 0);
     private final Pose point4Control1 = p.of(105.3013, 93.1791, 0);
     private final Pose point5 = p.of(130.3641, 45.7782, 93.8461);
@@ -44,19 +52,21 @@ public class GardenBlue1shoot extends BaseAuto {
     private final Pose point5Control2 = p.of(129.1218, 64.2578, 0);
 
     public Path path1() { return Paths.line(start, path1).constant(path1); }
-    public Path path2() { return Paths.curve(point2Start, point2Control1, point2).linear(point2Start, point2); }
-    public Path path3() { return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3); }
-    public Path path4() { return Paths.curve(point4Start, point4Control1, point4).linear(point4Start, point4); }
+    public Path path2() { return Paths.curve(path1, point2Control1, point2).linear(path1, point2); }
+    public Path path3() { return Paths.curve(point2, point3Control1, point3).linear(point2, point3); }
+    public Path path4() { return Paths.curve(point3, point4Control1, point4).linear(point3, point4); }
     public Path path5() { return Paths.curve(point4, point5Control1, point5Control2, point5).reverseTangent(); }
 
     @Override
     public void init() {
+        BALLHOLDER_SHOOT = BALLHOLDER_SHOOT_POS;
+        BALLHOLDER_INTAKE = BALLHOLDER_INTAKE_POS;
         initAuto(start);
     }
 
     @Override
     public void start() {
-        setShooterTargetVelocity(600);
+        setShooterTargetVelocity(FIRST_SHOT_VELOCITY);
         schedule(follow(follower, path1()));
         state = State.START_PATH1;
     }
@@ -68,12 +78,14 @@ public class GardenBlue1shoot extends BaseAuto {
         switch (state) {
             case START_PATH1:
                 if (!isRobotBusy()) {
+                    startTimer();
                     state = State.FIRST_SHOT_WAIT_SPEED;
                 }
                 break;
 
             case FIRST_SHOT_WAIT_SPEED:
-                if (isShooterReady(580, 620)) {
+                // Trigger feeding when flywheel reaches target speed (>=560 RPM) or after 1.5s max wait
+                if (isShooterReady(FIRST_SHOT_MIN_READY) || hasTimeElapsed(1500)) {
                     setBallHolderShoot(); // 0.6 (UP - Shoot Position)
                     setIntakePower(1.0);
                     startTimer();
@@ -82,38 +94,65 @@ public class GardenBlue1shoot extends BaseAuto {
                 break;
 
             case FIRST_SHOT_FEEDING:
-                if (hasTimeElapsed(600)) { // 600ms first shot
-                    setBallHolderIntake(); // 0.1 (DOWN - Intake Position)
+                setBallHolderShoot(); // Keep ballholder UP (0.6) continuously during shot 1
+                setIntakePower(1.0);  // Keep intake ON (1.0) continuously during shot 1
+
+                if (hasTimeElapsed(800)) { // 800ms first shot feeding complete
+                    setShooterTargetVelocity(0); // Stop flywheel
+                    setBallHolderIntake(); // 0.1 (DOWN)
+                    setFlowerIntakeNormal();
                     setIntakePower(1.0);
-                    // Schedule path2 to garden and path3 back to shoot sequentially together
                     schedule(sequential(follow(follower, path2()), follow(follower, path3())));
                     state = State.GARDEN_PATHING;
                 }
                 break;
 
             case GARDEN_PATHING:
-                setIntakePower(1.0);
+                setFlowerIntakeNormal(); // Keep flower servos in normal position
+
+                // When returning on path3, stop intake and start flywheel spin-up early
+                if (follower.currentPath() == path3() || follower.completion() > 0.8) {
+                    setIntakePower(0.0); // Intake OFF on return path
+                    setShooterTargetVelocity(SECOND_SHOT_VELOCITY); // Start flywheel early on path3 return!
+                } else {
+                    setIntakePower(1.0); // Intake ON during path2 garden collection
+                    setShooterTargetVelocity(0); // Flywheel OFF in garden
+                }
+
+                setBallHolderIntake(); // Keep gate DOWN (0.1) while driving
+
                 // When path2 and path3 complete, robot is back at shooting location
                 if (!isRobotBusy()) {
-                    setBallHolderShoot(); // 0.6 (UP - Shoot Position)
+                    setIntakePower(0.0); // Ensure intake is OFF
+                    setShooterTargetVelocity(SECOND_SHOT_VELOCITY); // Ensure flywheel is targeting second shot speed
+                    setBallHolderShoot(); // Open gate to UP (0.6) immediately upon arrival!
+                    startTimer();
                     state = State.SECOND_SHOT_WAIT_SPEED;
                 }
                 break;
 
             case SECOND_SHOT_WAIT_SPEED:
-                if (isShooterReady(720, 760)) {
-                    setBallHolderShoot(); // 0.6 (UP - Shoot Position)
-                    setIntakePower(1.0);
+                setBallHolderShoot(); // Keep gate UP (0.6) open and ready!
+                setIntakePower(0.0);   // Keep intake OFF until flywheel is ready!
+
+                // Trigger feeding when flywheel is ready (>=560 RPM) or after 1.5s max wait
+                if (isShooterReady(SECOND_SHOT_MIN_READY) || hasTimeElapsed(1500)) {
+                    setBallHolderShoot(); // 0.6 (UP - Open Gate)
+                    setIntakePower(1.0);  // Turn intake ON to feed balls into flywheel
                     startTimer();
                     state = State.SECOND_SHOT_FEEDING;
                 }
                 break;
 
             case SECOND_SHOT_FEEDING:
-                if (hasTimeElapsed(800)) { // 800ms second shot feeding
+                setBallHolderShoot(); // Keep ballholder UP (0.6) continuously throughout shot 2
+                setIntakePower(1.0);  // Keep intake ON (1.0) continuously throughout shot 2
+
+                if (hasTimeElapsed(800)) { // 800ms second shot feeding complete
                     setShooterTargetVelocity(0);
                     setIntakePower(0);
                     setBallHolderIntake(); // 0.1 (DOWN)
+                    setFlowerIntakeNormal();
                     schedule(sequential(follow(follower, path4()), follow(follower, path5())));
                     state = State.PARK;
                 }

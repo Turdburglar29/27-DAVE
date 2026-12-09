@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -16,24 +17,26 @@ public abstract class BaseAuto extends OpMode {
 
     protected Follower follower;
     protected DcMotor intake;
+    protected DcMotor intake2;
     protected DcMotorEx shooter1;
     protected DcMotorEx shooter2;
     protected Servo ballholder;
     protected Servo rightsideofflower;
     protected Servo leftflowerjohnegbert;
+    protected VoltageSensor voltageSensor;
 
-    // Ballholder servo positions (0.6 = UP for shooting, 0.1 = DOWN for intake/hold)
-    public static final double BALLHOLDER_SHOOT = 0.6; // UP
-    public static final double BALLHOLDER_INTAKE = 0.1; // DOWN
+    // Ballholder servo positions (0.6 = UP for shooting, 0.1 = DOWN for intake)
+    public static double BALLHOLDER_SHOOT = 0.6;  // UP
+    public static double BALLHOLDER_INTAKE = 0.1; // DOWN
 
-    // Shooter PID state (matching BluePID)
+    // Shooter PID state (matching BluePID tuned gains)
     protected double targetVelocity = 0;
     private final double kF = 0.34 / 800.0;
-    private final double kP = 0.0000;
-    private final double kI = 0.0;
-    private final double kD = 0.00000;
+    private final double kP = 0.0018;
+    private final double kI = 0.0001;
+    private final double kD = 0.00005;
     private double integralError = 0;
-    private static final double MAX_INTEGRAL_ERROR = 1000.0;
+    private static final double MAX_INTEGRAL_ERROR = 500.0;
     private double lastError = 0;
     private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
@@ -48,8 +51,20 @@ public abstract class BaseAuto extends OpMode {
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
 
+        try {
+            voltageSensor = hardwareMap.voltageSensor.iterator().next();
+        } catch (Exception e) {
+            // Optional voltage sensor fallback
+        }
+
         intake = hardwareMap.get(DcMotor.class, "intake");
         intake.setDirection(DcMotorSimple.Direction.REVERSE);
+        try {
+            intake2 = hardwareMap.get(DcMotor.class, "intake2");
+            intake2.setDirection(DcMotorSimple.Direction.REVERSE);
+        } catch (Exception e) {
+            // Optional if intake2 isn't configured in all hardware maps
+        }
 
         shooter1 = hardwareMap.get(DcMotorEx.class, "shooter1");
         shooter1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -108,21 +123,24 @@ public abstract class BaseAuto extends OpMode {
         this.targetVelocity = velocity;
     }
 
-    protected boolean isShooterReady(double minVelocity, double maxVelocity) {
-        double currentVel = shooter1.getVelocity();
-        return currentVel >= minVelocity && currentVel <= maxVelocity;
+    protected boolean isShooterReady(double minVelocity) {
+        return shooter1.getVelocity() >= minVelocity;
     }
 
     protected boolean isShooterReady() {
-        return isShooterReady(720, 760);
+        return isShooterReady(700);
     }
 
     protected void setBallHolderShoot() {
-        ballholder.setPosition(BALLHOLDER_SHOOT); // 0.6 (UP)
+        ballholder.setPosition(BALLHOLDER_SHOOT);
     }
 
     protected void setBallHolderIntake() {
-        ballholder.setPosition(BALLHOLDER_INTAKE); // 0.1 (DOWN)
+        ballholder.setPosition(BALLHOLDER_INTAKE);
+    }
+
+    protected void setBallHolderPosition(double pos) {
+        ballholder.setPosition(pos);
     }
 
     protected void setFlowerIntakeNormal() {
@@ -136,7 +154,8 @@ public abstract class BaseAuto extends OpMode {
     }
 
     protected void setIntakePower(double power) {
-        intake.setPower(power);
+        if (intake != null) intake.setPower(power);
+        if (intake2 != null) intake2.setPower(power);
     }
 
     protected void startTimer() {
@@ -151,26 +170,41 @@ public abstract class BaseAuto extends OpMode {
         return follower.isBusy();
     }
 
-    // Flywheel PID Calculation (matching BluePID)
+    // Flywheel PID Calculation with battery compensation
     private double computeFlywheelPower(double targetVel, double measuredVel) {
         long now = System.nanoTime();
         double dt = (now - lastTime) / 1e9;
         double error = targetVel - measuredVel;
+
         integralError = Math.max(-MAX_INTEGRAL_ERROR,
                 Math.min(MAX_INTEGRAL_ERROR, integralError + error * dt));
+
         double derivative = (error - lastError) / Math.max(dt, 0.001);
-        double power = (kF * targetVel) + (kP * error)
-                + (kI * integralError) + (kD * derivative);
+
+        double voltageScale = 1.0;
+        if (voltageSensor != null) {
+            double voltage = voltageSensor.getVoltage();
+            if (voltage > 8.0) {
+                voltageScale = 12.0 / voltage;
+            }
+        }
+
+        double feedForwardPower = (kF * targetVel) * voltageScale;
+        double pidPower = (kP * error) + (kI * integralError) + (kD * derivative);
+
+        double totalPower = feedForwardPower + pidPower;
+
         lastError = error;
         lastTime = now;
-        return Math.max(-1.0, Math.min(1.0, power));
+        return Math.max(-1.0, Math.min(1.0, totalPower));
     }
 
     @Override
     public void stop() {
         shooter1.setPower(0);
         shooter2.setPower(0);
-        intake.setPower(0);
+        if (intake != null) intake.setPower(0);
+        if (intake2 != null) intake2.setPower(0);
         OpModeStorage.autonomousEndPose = follower.pose();
     }
 }
