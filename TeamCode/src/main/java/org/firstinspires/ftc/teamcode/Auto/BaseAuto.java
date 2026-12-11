@@ -25,18 +25,18 @@ public abstract class BaseAuto extends OpMode {
     protected Servo leftflowerjohnegbert;
     protected VoltageSensor voltageSensor;
 
-    // Ballholder servo positions (0.6 = UP for shooting, 0.1 = DOWN for intake)
-    public static double BALLHOLDER_SHOOT = 0.6;  // UP
-    public static double BALLHOLDER_INTAKE = 0.1; // DOWN
+    // Ballholder servo positions (0.765 = OPEN for shooting, 0.975 = CLOSED for intake)
+    public static double BALLHOLDER_SHOOT = 0.765; // OPEN feed gate
+    public static double BALLHOLDER_INTAKE = 0.975; // CLOSED hold gate
 
-    // Shooter PID state (matching BluePID tuned gains)
+    // Shooter PID state (Aggressive PID gains to hold speed across multi-ball shots)
     protected double targetVelocity = 0;
     private final double kF = 0.34 / 800.0;
-    private final double kP = 0.0018;
-    private final double kI = 0.0001;
-    private final double kD = 0.00005;
+    private final double kP = 0.0040; // Increased to 0.0040 for rapid power recovery on ball contact
+    private final double kI = 0.0003; // Increased to 0.0003 to hold target RPM across consecutive balls
+    private final double kD = 0.00008; // Increased to 0.00008 to damp speed recovery overshoot
     private double integralError = 0;
-    private static final double MAX_INTEGRAL_ERROR = 500.0;
+    private static final double MAX_INTEGRAL_ERROR = 800.0;
     private double lastError = 0;
     private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
@@ -83,7 +83,7 @@ public abstract class BaseAuto extends OpMode {
             // Optional flower servos if not configured
         }
 
-        setBallHolderShoot(); // Start UP (0.6)
+        setBallHolderShoot(); // Start OPEN (0.765)
 
         follower.setPose(startPose);
         follower.update();

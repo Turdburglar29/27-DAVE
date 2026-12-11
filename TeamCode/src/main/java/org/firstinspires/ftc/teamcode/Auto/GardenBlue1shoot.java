@@ -32,11 +32,14 @@ public class GardenBlue1shoot extends BaseAuto {
     public static double FIRST_SHOT_MIN_READY = 560;
 
     public static double SECOND_SHOT_VELOCITY = 600;    // Speed for second shot after garden return
-    public static double SECOND_SHOT_MIN_READY = 560;
+    public static double SECOND_SHOT_MIN_READY = 580;
 
-    // Ballholder Servo Positions
-    public static double BALLHOLDER_SHOOT_POS = 0.6;  // UP
-    public static double BALLHOLDER_INTAKE_POS = 0.1; // DOWN (0.1)
+    // Ballholder Servo Positions (0.765 = OPEN/Shoot, 0.975 = CLOSED/Intake)
+    public static double BALLHOLDER_SHOOT_POS = 0.765; // OPEN feed gate
+    public static double BALLHOLDER_INTAKE_POS = 0.975; // CLOSED hold gate
+
+    // Servo Opening Delay before powering intake motor (in milliseconds)
+    public static long BALLHOLDER_OPEN_DELAY_MS = 250;
 
     // Field Poses
     private final Pose start = p.of(79.2689, 132.8973, 90);
@@ -84,22 +87,25 @@ public class GardenBlue1shoot extends BaseAuto {
                 break;
 
             case FIRST_SHOT_WAIT_SPEED:
-                // Trigger feeding when flywheel reaches target speed (>=560 RPM) or after 1.5s max wait
-                if (isShooterReady(FIRST_SHOT_MIN_READY) || hasTimeElapsed(1500)) {
-                    setBallHolderShoot(); // 0.6 (UP - Shoot Position)
-                    setIntakePower(1.0);
+                // Move ballholder to shoot position (0.765 OPEN) immediately
+                setBallHolderShoot();
+                setIntakePower(0.0); // Keep intake OFF while servo moves to position
+
+                // Trigger feeding once flywheel is ready and servo has had 250ms to open
+                if ((isShooterReady(FIRST_SHOT_MIN_READY) && hasTimeElapsed(BALLHOLDER_OPEN_DELAY_MS)) || hasTimeElapsed(1500)) {
+                    setIntakePower(1.0); // Power intake motor after servo is fully open
                     startTimer();
                     state = State.FIRST_SHOT_FEEDING;
                 }
                 break;
 
             case FIRST_SHOT_FEEDING:
-                setBallHolderShoot(); // Keep ballholder UP (0.6) continuously during shot 1
+                setBallHolderShoot(); // Keep ballholder OPEN (0.765) continuously during shot 1
                 setIntakePower(1.0);  // Keep intake ON (1.0) continuously during shot 1
 
                 if (hasTimeElapsed(800)) { // 800ms first shot feeding complete
                     setShooterTargetVelocity(0); // Stop flywheel
-                    setBallHolderIntake(); // 0.1 (DOWN)
+                    setBallHolderIntake(); // 0.975 (CLOSED)
                     setFlowerIntakeNormal();
                     setIntakePower(1.0);
                     schedule(sequential(follow(follower, path2()), follow(follower, path3())));
@@ -119,39 +125,38 @@ public class GardenBlue1shoot extends BaseAuto {
                     setShooterTargetVelocity(0); // Flywheel OFF in garden
                 }
 
-                setBallHolderIntake(); // Keep gate DOWN (0.1) while driving
+                setBallHolderIntake(); // Keep gate CLOSED (0.975) while driving
 
                 // When path2 and path3 complete, robot is back at shooting location
                 if (!isRobotBusy()) {
                     setIntakePower(0.0); // Ensure intake is OFF
                     setShooterTargetVelocity(SECOND_SHOT_VELOCITY); // Ensure flywheel is targeting second shot speed
-                    setBallHolderShoot(); // Open gate to UP (0.6) immediately upon arrival!
+                    setBallHolderShoot(); // Open gate to OPEN (0.765) immediately upon arrival!
                     startTimer();
                     state = State.SECOND_SHOT_WAIT_SPEED;
                 }
                 break;
 
             case SECOND_SHOT_WAIT_SPEED:
-                setBallHolderShoot(); // Keep gate UP (0.6) open and ready!
-                setIntakePower(0.0);   // Keep intake OFF until flywheel is ready!
+                setBallHolderShoot(); // Keep gate OPEN (0.765) ready!
+                setIntakePower(0.0);   // Keep intake OFF while servo settles!
 
-                // Trigger feeding when flywheel is ready (>=560 RPM) or after 1.5s max wait
-                if (isShooterReady(SECOND_SHOT_MIN_READY) || hasTimeElapsed(1500)) {
-                    setBallHolderShoot(); // 0.6 (UP - Open Gate)
-                    setIntakePower(1.0);  // Turn intake ON to feed balls into flywheel
+                // Trigger feeding when flywheel reaches target speed AND servo has had 250ms to settle OPEN
+                if ((isShooterReady(SECOND_SHOT_MIN_READY) && hasTimeElapsed(BALLHOLDER_OPEN_DELAY_MS)) || hasTimeElapsed(1500)) {
+                    setIntakePower(1.0); // Turn intake ON to feed balls into flywheel after servo is open
                     startTimer();
                     state = State.SECOND_SHOT_FEEDING;
                 }
                 break;
 
             case SECOND_SHOT_FEEDING:
-                setBallHolderShoot(); // Keep ballholder UP (0.6) continuously throughout shot 2
+                setBallHolderShoot(); // Keep ballholder OPEN (0.765) continuously throughout shot 2
                 setIntakePower(1.0);  // Keep intake ON (1.0) continuously throughout shot 2
 
                 if (hasTimeElapsed(800)) { // 800ms second shot feeding complete
                     setShooterTargetVelocity(0);
                     setIntakePower(0);
-                    setBallHolderIntake(); // 0.1 (DOWN)
+                    setBallHolderIntake(); // 0.975 (CLOSED)
                     setFlowerIntakeNormal();
                     schedule(sequential(follow(follower, path4()), follow(follower, path5())));
                     state = State.PARK;
@@ -172,6 +177,9 @@ public class GardenBlue1shoot extends BaseAuto {
         telemetry.addData("Shooter 1 Velocity", shooter1.getVelocity());
         telemetry.addData("Shooter 2 Velocity", shooter2.getVelocity());
         telemetry.addData("Target Velocity", targetVelocity);
+        if (ballholder != null) {
+            telemetry.addData("Ball Holder Position", ballholder.getPosition());
+        }
         telemetry.addData("Pose X", follower.pose().x());
         telemetry.addData("Pose Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
