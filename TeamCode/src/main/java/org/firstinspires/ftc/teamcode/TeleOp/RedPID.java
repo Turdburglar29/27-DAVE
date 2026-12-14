@@ -75,7 +75,9 @@ public class RedPID extends OpMode {
         shooter2.setDirection(DcMotorSimple.Direction.FORWARD);
         ballholder = hardwareMap.get(Servo.class, "ballholder");
         rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
+        rightsideofflower.setDirection(Servo.Direction.REVERSE);
         leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
+        leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
         turret = new TurretController(hardwareMap, "turret", follower);
         telemetry.update();
     }
@@ -153,23 +155,23 @@ public class RedPID extends OpMode {
         }
 //flower intake bar
         if (gamepad1.dpad_down) {
-            rightsideofflower.setPosition(0.9); //high
+            rightsideofflower.setPosition(0.8); //high
             leftflowerjohnegbert.setPosition(0.1); //low
         }else {
             rightsideofflower.setPosition(0); //high
             leftflowerjohnegbert.setPosition(1); //low
         }
 
-//Ball holder moves to feed position (0.975 OPEN) while triangle or left bumper is held, otherwise (0.765 CLOSED).
+//Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
         boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper;
         if (isShootRequested) {
-            ballholder.setPosition(0.975);
+            ballholder.setPosition(0.765);
             if (!ballHolderWasOpen) {
                 ballHolderOpenStartTime = System.currentTimeMillis();
                 ballHolderWasOpen = true;
             }
         } else {
-            ballholder.setPosition(0.765);
+            ballholder.setPosition(0.975);
             ballHolderWasOpen = false;
         }
 
@@ -192,13 +194,20 @@ public class RedPID extends OpMode {
                 integralError = 0;
                 lastTime = System.nanoTime();
                 lastTargetVelocity = targetVelocity;
+                shooterReady = false;
             }
             double measuredVelocity = shooter1.getVelocity();
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
 
-            shooterReady = measuredVelocity >= targetVelocity - 15 && measuredVelocity <= targetVelocity + 15;
+            // Smooth Hysteresis Latch
+            if (!shooterReady) {
+                shooterReady = measuredVelocity >= (targetVelocity - 15);
+            } else {
+                shooterReady = measuredVelocity >= (targetVelocity - 45);
+            }
+
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
                 setIntakePower(1);
             } else {
@@ -209,6 +218,7 @@ public class RedPID extends OpMode {
             integralError = 0;
             lastTargetVelocity = 0;
             lastTime = System.nanoTime();
+            shooterReady = false;
             shooter1.setPower(0);
             shooter2.setPower(0);
             if (!gamepad1.right_bumper && !gamepad1.left_bumper) {

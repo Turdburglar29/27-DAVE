@@ -75,7 +75,9 @@ public class Blue extends OpMode {
         shooter2.setDirection(DcMotorSimple.Direction.FORWARD);
         ballholder = hardwareMap.get(Servo.class, "ballholder");
         rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
+        rightsideofflower.setDirection(Servo.Direction.REVERSE);
         leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
+        leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
         telemetry.update();
     }
     @Override
@@ -157,11 +159,11 @@ public class Blue extends OpMode {
         }
 //flower intake bar
         if (gamepad1.dpad_down) {
-            rightsideofflower.setPosition(0.9); //high
-            leftflowerjohnegbert.setPosition(0.1); //low
+            rightsideofflower.setPosition(0.85); //down
+            leftflowerjohnegbert.setPosition(0.15); //down
         }else {
-            rightsideofflower.setPosition(0); //high
-            leftflowerjohnegbert.setPosition(1); //low
+            rightsideofflower.setPosition(0); //up
+            leftflowerjohnegbert.setPosition(1); //up
         }
 
 //Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).

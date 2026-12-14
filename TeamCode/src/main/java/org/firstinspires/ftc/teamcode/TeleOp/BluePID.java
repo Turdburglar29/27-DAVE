@@ -75,7 +75,9 @@ public class BluePID extends OpMode {
         shooter2.setDirection(DcMotorSimple.Direction.FORWARD);
         ballholder = hardwareMap.get(Servo.class, "ballholder");
         rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
+        rightsideofflower.setDirection(Servo.Direction.REVERSE);
         leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
+        leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
         telemetry.update();
     }
     @Override
@@ -157,7 +159,7 @@ public class BluePID extends OpMode {
         }
 //flower intake bar
         if (gamepad1.dpad_down) {
-            rightsideofflower.setPosition(0.9); //high
+            rightsideofflower.setPosition(0.8); //high
             leftflowerjohnegbert.setPosition(0.1); //low
         }else {
             rightsideofflower.setPosition(0); //high

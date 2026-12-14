@@ -25,9 +25,9 @@ public abstract class BaseAuto extends OpMode {
     protected Servo leftflowerjohnegbert;
     protected VoltageSensor voltageSensor;
 
-    // Ballholder servo positions (0.765 = OPEN for shooting, 0.975 = CLOSED for intake)
-    public static double BALLHOLDER_SHOOT = 0.765; // OPEN feed gate
-    public static double BALLHOLDER_INTAKE = 0.975; // CLOSED hold gate
+    // Ballholder servo positions (0.975 = OPEN for shooting, 0.765 = CLOSED for intake)
+    public static double BALLHOLDER_SHOOT = 0.975; // OPEN feed gate
+    public static double BALLHOLDER_INTAKE = 0.765; // CLOSED hold gate
 
     // Shooter PID state (Aggressive PID gains to hold speed across multi-ball shots)
     protected double targetVelocity = 0;
@@ -77,13 +77,15 @@ public abstract class BaseAuto extends OpMode {
         ballholder = hardwareMap.get(Servo.class, "ballholder");
         try {
             rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
+            rightsideofflower.setDirection(Servo.Direction.REVERSE);
             leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
+            leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
             setFlowerIntakeNormal();
         } catch (Exception e) {
             // Optional flower servos if not configured
         }
 
-        setBallHolderShoot(); // Start OPEN (0.765)
+        setBallHolderShoot(); // Start OPEN (0.975)
 
         follower.setPose(startPose);
         follower.update();
@@ -149,7 +151,7 @@ public abstract class BaseAuto extends OpMode {
     }
 
     protected void setFlowerIntakeActive() {
-        if (rightsideofflower != null) rightsideofflower.setPosition(0.9);
+        if (rightsideofflower != null) rightsideofflower.setPosition(0.8);
         if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(0.1);
     }
 
