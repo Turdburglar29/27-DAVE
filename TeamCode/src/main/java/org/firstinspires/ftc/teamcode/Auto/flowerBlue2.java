@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.Auto;
 
 import com.pedropathing.api.Paths;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.pedropathing.follower.Follower;
@@ -13,51 +14,42 @@ import com.pedropathing.paths.Path;
 
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
-import com.qualcomm.robotcore.robocol.TelemetryMessage;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
-
+@Disabled
 @Autonomous
-public class GardenBlue1 extends OpMode {
+public class flowerBlue2 extends OpMode {
     private Follower follower;
     private final PoseFactory p = PoseFactory.degrees();
 
-    private final Pose start = p.of(79.2689, 132.8973, 90);
-    private final Pose path1 = p.of(79.2689, 129.4529, 90);
-    private final Pose point2 = p.of(133.372, 133.304, -0.1927);
-    private final Pose point2Control1 = p.of(89.62, 133.4716, 0);
-    private final Pose point3Start = p.of(133.372, 133.304, 0);
-    private final Pose point3 = p.of(79.2378, 129.7942, 90);
-    private final Pose point3Control1 = p.of(118.2524, 125.5067, 0);
-    private final Pose point4 = p.of(130.7333, 93.9462, -178.6933);
-    private final Pose point4Control1 = p.of(105.3013, 93.1791, 0);
-    private final Pose point5 = p.of(129.5724, 52.2778, -86.2852);
-    private final Pose point5Control1 = p.of(94.2876, 96.6773, 0);
-    private final Pose point5Control2 = p.of(129.1218, 64.2578, 0);
-
+    private final Pose start = p.of(82.9164, 8.2516, 90);
+    private final Pose path1 = p.of(93.356, 10.9702, 270);
+    private final Pose path1Control1 = p.of(84.2082, 55.7431, 0);
+    private final Pose point2 = p.of(83.0098, 8.1249, 89.0083);
+    private final Pose point2Control1 = p.of(83.7769, 55.4436, 0);
+    private final Pose point3 = p.of(124.1556, 22.7947, -31.6978);
+    private final Pose point3Control1 = p.of(82.7311, 48.5791, 0);
 
     public Path path1() {
-        return Paths.line(start, path1).constant(path1);
+        return Paths.curve(start, path1Control1, path1).linear(start, path1);
     }
+
     public Path path2() {
-        return Paths.curve(path1, point2Control1, point2).tangent();
+        return Paths.curve(path1, point2Control1, point2).reverseTangent();
     }
-    public Path path3() {return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);}
-    public Path path4() {
-        return Paths.curve(point3, point4Control1, point4).reverseTangent();
+
+    public Path path3() {
+        return Paths.curve(point2, point3Control1, point3).tangent();
     }
-    public Path path5() {return Paths.curve(point4, point5Control1, point5Control2, point5).tangent();}
 
     private Command autoRoutine() {
         return sequential(
                 follow(follower, path1()),
-                // Add shooting commands here
+                // Add shooting commands he
                 follow(follower, path2()),
-                follow(follower, path3()),
-                follow(follower, path4()),
-                follow(follower, path5())
+                follow(follower, path3())
         );
     }
 

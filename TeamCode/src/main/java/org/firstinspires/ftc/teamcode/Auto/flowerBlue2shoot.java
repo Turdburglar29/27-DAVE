@@ -11,13 +11,13 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 @Autonomous
-public class GardenBlue1shoot extends BaseAuto {
+public class flowerBlue2shoot extends BaseAuto {
 
     public enum State {
         START_PATH1,
         FIRST_SHOT_WAIT_SPEED,
         FIRST_SHOT_FEEDING,
-        GARDEN_PATHING,
+        INTAKE_PATHING,
         SECOND_SHOT_WAIT_SPEED,
         SECOND_SHOT_FEEDING,
         PARK,
@@ -27,11 +27,11 @@ public class GardenBlue1shoot extends BaseAuto {
     private State state = State.START_PATH1;
     private final PoseFactory p = PoseFactory.degrees();
 
-    // Flywheel Speeds (Separate speeds for first and second shot)
-    public static double FIRST_SHOT_VELOCITY = 580;     // Lowered from 600 to prevent overshooting height
+    // Flywheel Speeds
+    public static double FIRST_SHOT_VELOCITY = 580;
     public static double FIRST_SHOT_MIN_READY = 560;
 
-    public static double SECOND_SHOT_VELOCITY = 600;    // Speed for second shot after garden return
+    public static double SECOND_SHOT_VELOCITY = 600;
     public static double SECOND_SHOT_MIN_READY = 580;
 
     // Ballholder Servo Positions (0.975 = OPEN/Shoot, 0.765 = CLOSED/Intake)
@@ -42,23 +42,27 @@ public class GardenBlue1shoot extends BaseAuto {
     public static long BALLHOLDER_OPEN_DELAY_MS = 250;
 
     // Field Poses
-    private final Pose start = p.of(79.2689, 132.8973, 90);
-    private final Pose path1 = p.of(85, 131, 90);
-    private final Pose point2 = p.of(136, 132, 70);
-    private final Pose point2Control1 = p.of(111.85, 125.55, 70);
-    private final Pose point3 = p.of(85, 131, 90);
-    private final Pose point3Control1 = p.of(118.2524, 125.5067, 0);
-    private final Pose point4 = p.of(126.1732, 94.3546, 0);
-    private final Pose point4Control1 = p.of(105.3013, 93.1791, 0);
-    private final Pose point5 = p.of(130.3641, 45.7782, 93.8461);
-    private final Pose point5Control1 = p.of(94.2876, 96.6773, 0);
-    private final Pose point5Control2 = p.of(129.1218, 64.2578, 0);
+    private final Pose start = p.of(82.9164, 8.2516, 90);
+    private final Pose path1 = p.of(93.356, 10.9702, 270);
+    private final Pose path1Control1 = p.of(84.2082, 55.7431, 0);
+    private final Pose point2Start = p.of(93.356, 10.9702, 270);
+    private final Pose point2 = p.of(83.0098, 8.1249, 89.0083);
+    private final Pose point2Control1 = p.of(83.7769, 55.4436, 0);
+    private final Pose point3Start = p.of(83.0098, 8.1249, 270);
+    private final Pose point3 = p.of(124.1556, 22.7947, -31.6978);
+    private final Pose point3Control1 = p.of(82.7311, 48.5791, 0);
 
-    public Path path1() { return Paths.line(start, path1).constant(path1); }
-    public Path path2() { return Paths.curve(path1, point2Control1, point2).linear(path1, point2); }
-    public Path path3() { return Paths.curve(point2, point3Control1, point3).linear(point2, point3); }
-    public Path path4() { return Paths.curve(point3, point4Control1, point4).linear(point3, point4); }
-    public Path path5() { return Paths.curve(point4, point5Control1, point5Control2, point5).reverseTangent(); }
+    public Path path1() {
+        return Paths.curve(start, path1Control1, path1).linear(start, path1);
+    }
+
+    public Path path2() {
+        return Paths.curve(point2Start, point2Control1, point2).linear(point2Start, point2);
+    }
+
+    public Path path3() {
+        return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
+    }
 
     @Override
     public void init() {
@@ -106,23 +110,23 @@ public class GardenBlue1shoot extends BaseAuto {
                 if (hasTimeElapsed(800)) { // 800ms first shot feeding complete
                     setShooterTargetVelocity(0); // Stop flywheel
                     setBallHolderIntake(); // 0.765 (CLOSED)
-                    setFlowerIntakeNormal();
+                    setFlowerIntakeUp();
                     setIntakePower(1.0);
                     schedule(sequential(follow(follower, path2()), follow(follower, path3())));
-                    state = State.GARDEN_PATHING;
+                    state = State.INTAKE_PATHING;
                 }
                 break;
 
-            case GARDEN_PATHING:
-                setFlowerIntakeNormal(); // Keep flower servos in normal position
+            case INTAKE_PATHING:
+                setFlowerIntakeUp(); // Keep flower servos in normal position
 
                 // When returning on path3, stop intake and start flywheel spin-up early
                 if (follower.currentPath() == path3() || follower.completion() > 0.8) {
                     setIntakePower(0.0); // Intake OFF on return path
                     setShooterTargetVelocity(SECOND_SHOT_VELOCITY); // Start flywheel early on path3 return!
                 } else {
-                    setIntakePower(1.0); // Intake ON during path2 garden collection
-                    setShooterTargetVelocity(0); // Flywheel OFF in garden
+                    setIntakePower(1.0); // Intake ON during path2 collection
+                    setShooterTargetVelocity(0); // Flywheel OFF
                 }
 
                 setBallHolderIntake(); // Keep gate CLOSED (0.765) while driving
@@ -157,8 +161,7 @@ public class GardenBlue1shoot extends BaseAuto {
                     setShooterTargetVelocity(0);
                     setIntakePower(0);
                     setBallHolderIntake(); // 0.765 (CLOSED)
-                    setFlowerIntakeNormal();
-                    schedule(sequential(follow(follower, path4()), follow(follower, path5())));
+                    setFlowerIntakeUp();
                     state = State.PARK;
                 }
                 break;

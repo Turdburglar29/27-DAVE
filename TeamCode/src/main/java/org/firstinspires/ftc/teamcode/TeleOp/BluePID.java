@@ -28,12 +28,12 @@ public class BluePID extends OpMode {
 
 //shooter PID (tuned gains for fast recovery & multi-ball speed holding)
     private boolean shooterReady = false;
-    private double kF = 0.34 / 800.0; // (first number percent power) / (velocity set)
-    private double kP = 0.0040;  // Aggressive P-gain to inject power immediately on ball contact
-    private double kI = 0.0003;  // Active I-gain to hold target RPM across consecutive balls
-    private double kD = 0.00008; // Active D-gain to smooth speed recovery overshoot
+    private double kF = 0.35 / 800.0;
+    private double kP = 0.0090;  // High P-gain to inject power immediately on ball contact
+    private double kI = 0.0012;  // High I-gain to hold target RPM across 4 consecutive balls
+    private double kD = 0.00025; // High D-gain to sense deceleration edge instantly
     private double integralError = 0;
-    private static final double MAX_INTEGRAL_ERROR = 800.0;
+    private static final double MAX_INTEGRAL_ERROR = 1200.0;
     private double lastError = 0;
     private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
@@ -44,7 +44,7 @@ public class BluePID extends OpMode {
 //ball holder opening delay
     private long ballHolderOpenStartTime = 0;
     private boolean ballHolderWasOpen = false;
-    private static final long BALL_HOLDER_OPEN_DELAY_MS = 250; // 250ms delay for servo to reach 0.765 before intake powers
+    private static final long BALL_HOLDER_OPEN_DELAY_MS = 250;
 
     private void setIntakePower(double power) {
         if (intake != null) intake.setPower(power);
@@ -88,7 +88,7 @@ public class BluePID extends OpMode {
         follower.update();
     }
 
-//PID Flywheel power Math with battery compensation
+//PID Flywheel power Math with battery compensation & dual encoder averaging
     private double computeFlywheelPower(double targetVel, double measuredVel) {
         long now = System.nanoTime();
         double dt = (now - lastTime) / 1e9;
@@ -167,7 +167,7 @@ public class BluePID extends OpMode {
         }
 
 //Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
-        boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper;
+        boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper || gamepad1.cross || gamepad1.circle || gamepad1.square;
         if (isShootRequested) {
             ballholder.setPosition(0.765); // 0.765 OPEN for shoot position
             if (!ballHolderWasOpen) {
@@ -200,24 +200,19 @@ public class BluePID extends OpMode {
                 lastTargetVelocity = targetVelocity;
                 shooterReady = false;
             }
-            double measuredVelocity = shooter1.getVelocity();
+            double measuredVelocity = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
 
-            // Smooth Hysteresis Latch: Starts feeding at (targetVelocity - 15), stays feeding as long as speed >= (targetVelocity - 45).
-            // Removes upper bound constraint & micro-stuttering so intake runs continuously at full speed.
-            if (!shooterReady) {
-                shooterReady = measuredVelocity >= (targetVelocity - 15);
-            } else {
-                shooterReady = measuredVelocity >= (targetVelocity - 45);
-            }
-
-            // Power intake when flywheel is ready AND servo has had 250ms to open to 0.765
+            // Require speed to recover back within 10 RPM of target before feeding each ball!
+            shooterReady = measuredVelocity >= (targetVelocity - 10);
+            
+            // Only power intake when flywheel is ready AND servo has had 250ms to open to 0.765
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
-                setIntakePower(1);
+                setIntakePower(1.0);
             } else {
-                setIntakePower(0);
+                setIntakePower(0.0);
             }
         } else {
             lastError = 0;
@@ -228,21 +223,21 @@ public class BluePID extends OpMode {
             shooter1.setPower(0);
             shooter2.setPower(0);
             if (!gamepad1.right_bumper && !gamepad1.left_bumper) {
-                setIntakePower(0);
+                setIntakePower(0.0);
             }
         }
 
         // Give manual intake and outtake commands priority over shooter-ready feeding.
         if (gamepad1.left_bumper) {
-            if (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS) {
-                setIntakePower(1);
+            if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
+                setIntakePower(1.0);
             } else {
-                setIntakePower(0);
+                setIntakePower(0.0);
             }
         } else if (gamepad1.right_bumper) {
-            setIntakePower(-1);
+            setIntakePower(-1.0);
         } else if (targetVelocity == 0 || !shooterReady) {
-            setIntakePower(0);
+            setIntakePower(0.0);
         }
 
 //Manual X & Y reset
@@ -251,10 +246,11 @@ public class BluePID extends OpMode {
             follower.setPose(cornerPose);
         }
         follower.update();
+        double avgVel = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
-        telemetry.addData("Velocity", shooter1.getVelocity());
+        telemetry.addData("Avg Shooter Velocity", avgVel);
         telemetry.addData("Target Velocity", targetVelocity);
         if (ballholder != null) {
             telemetry.addData("Ball Holder Position", ballholder.getPosition());

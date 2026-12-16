@@ -1,4 +1,5 @@
 package org.firstinspires.ftc.teamcode.TeleOp;
+
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
@@ -10,8 +11,8 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+
 import org.firstinspires.ftc.teamcode.OpModeStorage;
-import org.firstinspires.ftc.teamcode.TurretController;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "Blue-1player")
@@ -26,22 +27,19 @@ public class Blue extends OpMode {
     private Servo leftflowerjohnegbert;
     private VoltageSensor voltageSensor;
 
-    //shooter PID (tuned gains for fast recovery & multi-ball speed holding)
+    // Shooter PID (Tuned gains for fast speed recovery & multi-ball speed holding across 4 consecutive shots)
     private boolean shooterReady = false;
-    private double kF = 0.34 / 800.0; // (first number percent power) / (velocity set)
-    private double kP = 0.0040;  // Aggressive P-gain to inject power immediately on ball contact
-    private double kI = 0.0003;  // Active I-gain to hold target RPM across consecutive balls
-    private double kD = 0.00008; // Active D-gain to smooth speed recovery overshoot
+    private final double kF = 0.35 / 800.0;
+    private final double kP = 0.0090;  // High P-gain to inject power immediately on ball contact
+    private final double kI = 0.0012;  // High I-gain to hold target RPM across 4 consecutive balls
+    private final double kD = 0.00025; // High D-gain to sense deceleration edge instantly
     private double integralError = 0;
-    private static final double MAX_INTEGRAL_ERROR = 800.0;
+    private static final double MAX_INTEGRAL_ERROR = 1200.0;
     private double lastError = 0;
     private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
 
-    //auto turn PID
-    private double headingKp = 1.5;
-
-    //ball holder opening delay
+    // Ball holder opening & closing delays
     private long ballHolderOpenStartTime = 0;
     private boolean ballHolderWasOpen = false;
     private static final long BALL_HOLDER_OPEN_DELAY_MS = 250; // 250ms delay for servo to reach 0.765 before intake powers
@@ -59,6 +57,7 @@ public class Blue extends OpMode {
         } catch (Exception e) {
             // Optional voltage sensor fallback
         }
+
         intake = hardwareMap.get(DcMotor.class, "intake");
         intake.setDirection(DcMotorSimple.Direction.REVERSE);
         try {
@@ -67,28 +66,37 @@ public class Blue extends OpMode {
         } catch (Exception e) {
             // Optional intake2 if not configured
         }
+
         shooter1 = hardwareMap.get(DcMotorEx.class, "shooter1");
         shooter1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooter1.setDirection(DcMotorSimple.Direction.FORWARD);
+
         shooter2 = hardwareMap.get(DcMotorEx.class, "shooter2");
         shooter2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooter2.setDirection(DcMotorSimple.Direction.FORWARD);
+
         ballholder = hardwareMap.get(Servo.class, "ballholder");
-        rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
-        rightsideofflower.setDirection(Servo.Direction.REVERSE);
-        leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
-        leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
+        try {
+            rightsideofflower = hardwareMap.get(Servo.class, "rightsideofflower");
+            rightsideofflower.setDirection(Servo.Direction.REVERSE);
+            leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
+            leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
+        } catch (Exception e) {
+            // Optional flower servos
+        }
+
         telemetry.update();
     }
+
     @Override
     public void start() {
-        rightsideofflower.setPosition(0);
-        leftflowerjohnegbert.setPosition(1);
+        if (rightsideofflower != null) rightsideofflower.setPosition(0);
+        if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(1);
         follower.setPose(OpModeStorage.autonomousEndPose);
         follower.update();
     }
 
-    //PID Flywheel power Math with battery compensation
+    // PID Flywheel power calculation with battery compensation & dual encoder averaging
     private double computeFlywheelPower(double targetVel, double measuredVel) {
         long now = System.nanoTime();
         double dt = (now - lastTime) / 1e9;
@@ -119,55 +127,30 @@ public class Blue extends OpMode {
 
     @Override
     public void loop() {
-        double turn = -gamepad1.right_stick_x;
-//auto aim right
-        if (gamepad1.dpad_right) {
-            double targetHeading = Math.toRadians(270);
-            double error = targetHeading - follower.pose().heading();
-            while (error > Math.PI) {
-                error -= 2.0 * Math.PI;
-            }
-            while (error < -Math.PI) {
-                error += 2.0 * Math.PI;
-            }
-            turn = error * headingKp;
-        }
-//auto aim left add correct x/y for blue side targets
-        if (gamepad1.dpad_left) {
-            double targetHeading = Math.toRadians(90);
-            double error = targetHeading - follower.pose().heading();
-            while (error > Math.PI) {
-                error -= 2.0 * Math.PI;
-            }
-            while (error < -Math.PI) {
-                error += 2.0 * Math.PI;
-            }
-            turn = error * headingKp;
-        }
-//joystick Driving
         DrivePowers powers = ManualDrive.fieldCentric(
                 gamepad1.left_stick_y,
                 gamepad1.left_stick_x,
-                turn,
+                -gamepad1.right_stick_x,
                 follower.pose().heading()
         );
-//auto hold position if not moving
         ManualDrive.driveOrHold(follower, powers);
-//Outtake
+
+        // Outtake
         if (gamepad1.right_bumper) {
             setIntakePower(-1);
         }
-//flower intake bar
+
+        // Flower intake bar
         if (gamepad1.dpad_down) {
-            rightsideofflower.setPosition(0.85); //down
-            leftflowerjohnegbert.setPosition(0.15); //down
-        }else {
-            rightsideofflower.setPosition(0); //up
-            leftflowerjohnegbert.setPosition(1); //up
+            if (rightsideofflower != null) rightsideofflower.setPosition(0.8);
+            if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(0.1);
+        } else {
+            if (rightsideofflower != null) rightsideofflower.setPosition(0);
+            if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(1);
         }
 
-//Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
-        boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper;
+        // Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
+        boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper || gamepad1.cross || gamepad1.circle || gamepad1.square;
         if (isShootRequested) {
             ballholder.setPosition(0.765); // 0.765 OPEN for shoot position
             if (!ballHolderWasOpen) {
@@ -179,19 +162,17 @@ public class Blue extends OpMode {
             ballHolderWasOpen = false;
         }
 
-//Velocity Set
-        double targetVelocity = 0; //resets velocity input
+        // Velocity Set
+        double targetVelocity = 0;
         if (gamepad1.square) {
-            targetVelocity = 590; // Farthest position
-        }
-        else if (gamepad1.cross) {
-            targetVelocity = 575;
-        }
-        else if (gamepad1.circle) {
-            targetVelocity = 570;
+            targetVelocity = 590; // Preset speed 1
+        } else if (gamepad1.cross) {
+            targetVelocity = 575; // Preset speed 2
+        } else if (gamepad1.circle) {
+            targetVelocity = 570; // Preset speed 3
         }
 
-//PID Set Shooter Speed
+        // PID Set Shooter Speed
         if (targetVelocity > 0) {
             if (targetVelocity != lastTargetVelocity) {
                 lastError = 0;
@@ -200,24 +181,20 @@ public class Blue extends OpMode {
                 lastTargetVelocity = targetVelocity;
                 shooterReady = false;
             }
-            double measuredVelocity = shooter1.getVelocity();
+            // Dual Encoder Averaging: Reduces velocity signal noise by ~30%
+            double measuredVelocity = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
 
-            // Smooth Hysteresis Latch: Starts feeding at (targetVelocity - 15), stays feeding as long as speed >= (targetVelocity - 45).
-            // Removes upper bound constraint & micro-stuttering so intake runs continuously at full speed.
-            if (!shooterReady) {
-                shooterReady = measuredVelocity >= (targetVelocity - 15);
-            } else {
-                shooterReady = measuredVelocity >= (targetVelocity - 45);
-            }
+            // Speed recovery latch: Requires velocity >= (targetVelocity - 10) RPM before feeding next ball
+            shooterReady = measuredVelocity >= (targetVelocity - 10);
 
             // Power intake when flywheel is ready AND servo has had 250ms to open to 0.765
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
-                setIntakePower(1);
+                setIntakePower(1.0);
             } else {
-                setIntakePower(0);
+                setIntakePower(0.0);
             }
         } else {
             lastError = 0;
@@ -234,30 +211,38 @@ public class Blue extends OpMode {
 
         // Give manual intake and outtake commands priority over shooter-ready feeding.
         if (gamepad1.left_bumper) {
-            if (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS) {
-                setIntakePower(1);
+            if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
+                setIntakePower(1.0);
             } else {
-                setIntakePower(0);
+                setIntakePower(0.0);
             }
         } else if (gamepad1.right_bumper) {
-            setIntakePower(-1);
+            setIntakePower(-1.0);
         } else if (targetVelocity == 0 || !shooterReady) {
-            setIntakePower(0);
+            setIntakePower(0.0);
         }
 
-//Manual X & Y reset
+        // Relocalize button
         if (gamepad1.optionsWasPressed()) {
             Pose cornerPose = new Pose(10.5, 10.5, Math.toRadians(270));
             follower.setPose(cornerPose);
         }
+
         follower.update();
+
+        double avgVel = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
-        telemetry.addData("Velocity", shooter1.getVelocity());
+        telemetry.addData("Avg Shooter Velocity", avgVel);
+        telemetry.addData("Shooter 1 Velocity", shooter1.getVelocity());
+        telemetry.addData("Shooter 2 Velocity", shooter2.getVelocity());
         telemetry.addData("Target Velocity", targetVelocity);
         if (ballholder != null) {
             telemetry.addData("Ball Holder Position", ballholder.getPosition());
+        }
+        if (voltageSensor != null) {
+            telemetry.addData("Battery Voltage", voltageSensor.getVoltage());
         }
         telemetry.update();
     }

@@ -42,10 +42,13 @@ public class RedPID extends OpMode {
 //auto turn PID
     private double headingKp = 1.5;
 
-//ball holder delay
+//ball holder opening & closing delays
     private long ballHolderOpenStartTime = 0;
     private boolean ballHolderWasOpen = false;
     private static final long BALL_HOLDER_OPEN_DELAY_MS = 250;
+    private long ballHolderReleaseTime = 0;
+    private boolean ballHolderTimerActive = false;
+    private static final long BALL_HOLDER_CLOSE_DELAY_MS = 350; // Hold open for 350ms after intake stops before closing gate to 0.765
 
     private void setIntakePower(double power) {
         if (intake != null) intake.setPower(power);
@@ -162,16 +165,21 @@ public class RedPID extends OpMode {
             leftflowerjohnegbert.setPosition(1); //low
         }
 
-//Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
+//Ball holder moves to feed position (0.975 OPEN) while triangle or left bumper is held, otherwise (0.765 CLOSED).
         boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper;
         if (isShootRequested) {
-            ballholder.setPosition(0.765);
+            ballholder.setPosition(0.975);
             if (!ballHolderWasOpen) {
                 ballHolderOpenStartTime = System.currentTimeMillis();
                 ballHolderWasOpen = true;
             }
+            ballHolderReleaseTime = System.currentTimeMillis();
+            ballHolderTimerActive = true;
+        } else if (ballHolderTimerActive && (System.currentTimeMillis() - ballHolderReleaseTime < BALL_HOLDER_CLOSE_DELAY_MS)) {
+            ballholder.setPosition(0.975); // Keep gate OPEN for 350ms after intake stops so last ball clears!
         } else {
-            ballholder.setPosition(0.975);
+            ballholder.setPosition(0.765);
+            ballHolderTimerActive = false;
             ballHolderWasOpen = false;
         }
 
@@ -201,13 +209,7 @@ public class RedPID extends OpMode {
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
 
-            // Smooth Hysteresis Latch
-            if (!shooterReady) {
-                shooterReady = measuredVelocity >= (targetVelocity - 15);
-            } else {
-                shooterReady = measuredVelocity >= (targetVelocity - 45);
-            }
-
+            shooterReady = measuredVelocity >= targetVelocity - 15 && measuredVelocity <= targetVelocity + 15;
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
                 setIntakePower(1);
             } else {
@@ -218,7 +220,6 @@ public class RedPID extends OpMode {
             integralError = 0;
             lastTargetVelocity = 0;
             lastTime = System.nanoTime();
-            shooterReady = false;
             shooter1.setPower(0);
             shooter2.setPower(0);
             if (!gamepad1.right_bumper && !gamepad1.left_bumper) {

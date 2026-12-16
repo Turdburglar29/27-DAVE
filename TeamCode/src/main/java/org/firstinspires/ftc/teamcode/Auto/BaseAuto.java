@@ -29,14 +29,14 @@ public abstract class BaseAuto extends OpMode {
     public static double BALLHOLDER_SHOOT = 0.975; // OPEN feed gate
     public static double BALLHOLDER_INTAKE = 0.765; // CLOSED hold gate
 
-    // Shooter PID state (Aggressive PID gains to hold speed across multi-ball shots)
+    // Shooter PID state (High response gains to eliminate ball friction slowdown across 4 consecutive shots)
     protected double targetVelocity = 0;
-    private final double kF = 0.34 / 800.0;
-    private final double kP = 0.0040; // Increased to 0.0040 for rapid power recovery on ball contact
-    private final double kI = 0.0003; // Increased to 0.0003 to hold target RPM across consecutive balls
-    private final double kD = 0.00008; // Increased to 0.00008 to damp speed recovery overshoot
+    private final double kF = 0.35 / 800.0;
+    private final double kP = 0.0090; // High P-gain: Instantly boosts power on ball contact
+    private final double kI = 0.0012; // High I-gain: Maintains torque across 4 consecutive balls
+    private final double kD = 0.00025; // High D-gain: Senses deceleration edge instantly
     private double integralError = 0;
-    private static final double MAX_INTEGRAL_ERROR = 800.0;
+    private static final double MAX_INTEGRAL_ERROR = 1200.0;
     private double lastError = 0;
     private double lastTargetVelocity = 0;
     private long lastTime = System.nanoTime();
@@ -80,7 +80,7 @@ public abstract class BaseAuto extends OpMode {
             rightsideofflower.setDirection(Servo.Direction.REVERSE);
             leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
             leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
-            setFlowerIntakeNormal();
+            setFlowerIntakeUp();
         } catch (Exception e) {
             // Optional flower servos if not configured
         }
@@ -98,7 +98,7 @@ public abstract class BaseAuto extends OpMode {
         follower.update();
         Scheduler.execute();
 
-        // Update flywheel power via PID for both shooter motors
+        // Update flywheel power via PID using dual encoder averaging for smooth, noise-filtered velocity feedback
         if (targetVelocity > 0) {
             if (targetVelocity != lastTargetVelocity) {
                 lastError = 0;
@@ -106,7 +106,7 @@ public abstract class BaseAuto extends OpMode {
                 lastTime = System.nanoTime();
                 lastTargetVelocity = targetVelocity;
             }
-            double measuredVelocity = shooter1.getVelocity();
+            double measuredVelocity = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
             double shooterPower = computeFlywheelPower(targetVelocity, measuredVelocity);
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
@@ -126,7 +126,8 @@ public abstract class BaseAuto extends OpMode {
     }
 
     protected boolean isShooterReady(double minVelocity) {
-        return shooter1.getVelocity() >= minVelocity;
+        double avgVelocity = (shooter1.getVelocity() + shooter2.getVelocity()) / 2.0;
+        return avgVelocity >= minVelocity;
     }
 
     protected boolean isShooterReady() {
@@ -145,12 +146,12 @@ public abstract class BaseAuto extends OpMode {
         ballholder.setPosition(pos);
     }
 
-    protected void setFlowerIntakeNormal() {
+    protected void setFlowerIntakeUp() {
         if (rightsideofflower != null) rightsideofflower.setPosition(0);
         if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(1);
     }
 
-    protected void setFlowerIntakeActive() {
+    protected void setFlowerIntakeDown() {
         if (rightsideofflower != null) rightsideofflower.setPosition(0.8);
         if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(0.1);
     }
