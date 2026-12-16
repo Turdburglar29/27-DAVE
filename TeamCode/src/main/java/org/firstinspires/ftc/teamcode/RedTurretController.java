@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-public class TurretController {
+public class RedTurretController {
 
     public static final double GOAL_X = 62.5;
     public static final double GOAL_Y = 62.5;
@@ -53,7 +53,7 @@ public class TurretController {
     private int slowZoneTicks = 15;
     private double slowZoneMinScale = 0.3;
 
-    public TurretController(HardwareMap hw, String turretMotorName, Follower follower) {
+    public RedTurretController(HardwareMap hw, String turretMotorName, Follower follower) {
         this.follower = follower;
         turretMotor = hw.get(DcMotorEx.class, turretMotorName);
         turretMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);

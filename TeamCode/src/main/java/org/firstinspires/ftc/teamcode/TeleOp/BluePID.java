@@ -11,7 +11,6 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
-import org.firstinspires.ftc.teamcode.TurretController;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "BluePID")
@@ -166,16 +165,16 @@ public class BluePID extends OpMode {
             leftflowerjohnegbert.setPosition(1); //low
         }
 
-//Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
+//Ball holder moves to feed position (0.975 OPEN) while triangle, left bumper, square, cross, or circle is held, otherwise (0.765 CLOSED).
         boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper || gamepad1.cross || gamepad1.circle || gamepad1.square;
         if (isShootRequested) {
-            ballholder.setPosition(0.765); // 0.765 OPEN for shoot position
+            ballholder.setPosition(0.975); // 0.975 OPEN for shoot position
             if (!ballHolderWasOpen) {
                 ballHolderOpenStartTime = System.currentTimeMillis();
                 ballHolderWasOpen = true;
             }
         } else {
-            ballholder.setPosition(0.975); // 0.975 CLOSED for intake position
+            ballholder.setPosition(0.765); // 0.765 CLOSED for intake position
             ballHolderWasOpen = false;
         }
 
@@ -205,10 +204,10 @@ public class BluePID extends OpMode {
             shooter1.setPower(shooterPower);
             shooter2.setPower(shooterPower);
 
-            // Require speed to recover back within 10 RPM of target before feeding each ball!
+            // Require speed to recover back within 10 RPM of target before feeding next ball!
             shooterReady = measuredVelocity >= (targetVelocity - 10);
             
-            // Only power intake when flywheel is ready AND servo has had 250ms to open to 0.765
+            // Only power intake when flywheel is ready AND servo has had 250ms to open to 0.975
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
                 setIntakePower(1.0);
             } else {

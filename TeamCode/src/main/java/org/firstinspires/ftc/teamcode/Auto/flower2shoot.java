@@ -11,7 +11,7 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 @Autonomous
-public class flowerRed2shoot extends BaseAuto {
+public class flower2shoot extends BaseAuto {
 
     public enum State {
         START_PATH1,
@@ -34,9 +34,9 @@ public class flowerRed2shoot extends BaseAuto {
     public static double SECOND_SHOT_VELOCITY = 600;
     public static double SECOND_SHOT_MIN_READY = 580;
 
-    // Ballholder Servo Positions (0.975 = OPEN/Shoot, 0.765 = CLOSED/Intake)
-    public static double BALLHOLDER_SHOOT_POS = 0.975; // OPEN feed gate
-    public static double BALLHOLDER_INTAKE_POS = 0.765; // CLOSED hold gate
+    // Ballholder Servo Positions (0.765 = OPEN/Shoot, 0.975 = CLOSED/Intake)
+    public static double BALLHOLDER_SHOOT_POS = 0.765; // OPEN feed gate
+    public static double BALLHOLDER_INTAKE_POS = 0.975; // CLOSED hold gate
 
     // Servo Opening Delay before powering intake motor (in milliseconds)
     public static long BALLHOLDER_OPEN_DELAY_MS = 250;
@@ -96,7 +96,7 @@ public class flowerRed2shoot extends BaseAuto {
                 break;
 
             case FIRST_SHOT_WAIT_SPEED:
-                // Move ballholder to shoot position (0.975 OPEN) immediately
+                // Move ballholder to shoot position (0.765 OPEN) immediately
                 setBallHolderShoot();
                 setIntakePower(0.0); // Keep intake OFF while servo moves to position
 
@@ -109,12 +109,12 @@ public class flowerRed2shoot extends BaseAuto {
                 break;
 
             case FIRST_SHOT_FEEDING:
-                setBallHolderShoot(); // Keep ballholder OPEN (0.975) continuously during shot 1
+                setBallHolderShoot(); // Keep ballholder OPEN (0.765) continuously during shot 1
                 setIntakePower(1.0);  // Keep intake ON (1.0) continuously during shot 1
 
                 if (hasTimeElapsed(800)) { // 800ms first shot feeding complete
                     setShooterTargetVelocity(0); // Stop flywheel
-                    setBallHolderIntake(); // 0.765 (CLOSED)
+                    setBallHolderIntake(); // 0.975 (CLOSED)
                     setFlowerIntakeUp();
                     setIntakePower(1.0);
                     schedule(sequential(follow(follower, path2()), follow(follower, path3())));
@@ -134,20 +134,20 @@ public class flowerRed2shoot extends BaseAuto {
                     setShooterTargetVelocity(0); // Flywheel OFF
                 }
 
-                setBallHolderIntake(); // Keep gate CLOSED (0.765) while driving
+                setBallHolderIntake(); // Keep gate CLOSED (0.975) while driving
 
                 // When path2 and path3 complete, robot is back at shooting location
                 if (!isRobotBusy()) {
                     setIntakePower(0.0); // Ensure intake is OFF
                     setShooterTargetVelocity(SECOND_SHOT_VELOCITY); // Ensure flywheel is targeting second shot speed
-                    setBallHolderShoot(); // Open gate to OPEN (0.975) immediately upon arrival!
+                    setBallHolderShoot(); // Open gate to OPEN (0.765) immediately upon arrival!
                     startTimer();
                     state = State.SECOND_SHOT_WAIT_SPEED;
                 }
                 break;
 
             case SECOND_SHOT_WAIT_SPEED:
-                setBallHolderShoot(); // Keep gate OPEN (0.975) ready!
+                setBallHolderShoot(); // Keep gate OPEN (0.765) ready!
                 setIntakePower(0.0);   // Keep intake OFF while servo settles!
 
                 // Trigger feeding when flywheel reaches target speed AND servo has had 250ms to settle OPEN
@@ -159,13 +159,13 @@ public class flowerRed2shoot extends BaseAuto {
                 break;
 
             case SECOND_SHOT_FEEDING:
-                setBallHolderShoot(); // Keep ballholder OPEN (0.975) continuously throughout shot 2
+                setBallHolderShoot(); // Keep ballholder OPEN (0.765) continuously throughout shot 2
                 setIntakePower(1.0);  // Keep intake ON (1.0) continuously throughout shot 2
 
                 if (hasTimeElapsed(800)) { // 800ms second shot feeding complete
                     setShooterTargetVelocity(0);
                     setIntakePower(0);
-                    setBallHolderIntake(); // 0.765 (CLOSED)
+                    setBallHolderIntake(); // 0.975 (CLOSED)
                     setFlowerIntakeUp();
                     schedule(follow(follower, path4()));
                     state = State.PARK;

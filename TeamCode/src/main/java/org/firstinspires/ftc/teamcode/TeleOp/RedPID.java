@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
-import org.firstinspires.ftc.teamcode.TurretController;
+import org.firstinspires.ftc.teamcode.BlueTurretController;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "RedPID")
@@ -25,7 +25,7 @@ public class RedPID extends OpMode {
     private Servo rightsideofflower;
     private Servo leftflowerjohnegbert;
     private VoltageSensor voltageSensor;
-    private TurretController turret;
+    private BlueTurretController turret;
 
 //shooter PID
     private boolean shooterReady = false;
@@ -81,7 +81,7 @@ public class RedPID extends OpMode {
         rightsideofflower.setDirection(Servo.Direction.REVERSE);
         leftflowerjohnegbert = hardwareMap.get(Servo.class, "leftflowerjohnegbert");
         leftflowerjohnegbert.setDirection(Servo.Direction.REVERSE);
-        turret = new TurretController(hardwareMap, "turret", follower);
+        turret = new BlueTurretController(hardwareMap, "turret", follower);
         telemetry.update();
     }
     @Override

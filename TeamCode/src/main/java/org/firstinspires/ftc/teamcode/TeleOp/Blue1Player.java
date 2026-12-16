@@ -15,8 +15,8 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@TeleOp(name = "Blue-1player")
-public class Blue extends OpMode {
+@TeleOp(name = "Blue1Player")
+public class Blue1Player extends OpMode {
     public static DcMotor intake;
     public static DcMotor intake2;
     private Follower follower;
@@ -42,7 +42,15 @@ public class Blue extends OpMode {
     // Ball holder opening & closing delays
     private long ballHolderOpenStartTime = 0;
     private boolean ballHolderWasOpen = false;
-    private static final long BALL_HOLDER_OPEN_DELAY_MS = 250; // 250ms delay for servo to reach 0.765 before intake powers
+    private static final long BALL_HOLDER_OPEN_DELAY_MS = 250; // 250ms delay for servo to reach 0.975 before intake powers
+
+    // Left Bumper Intake Delays:
+    private long leftBumperPressTime = 0;
+    private long leftBumperReleaseTime = 0;
+    private boolean leftBumperWasPressed = false;
+    private boolean leftBumperTimerActive = false;
+    private static final long LEFT_BUMPER_ON_DELAY_MS = 200;  // 200ms delay after pressing left_bumper before intake powers ON
+    private static final long LEFT_BUMPER_OFF_DELAY_MS = 250; // 250ms delay after releasing left_bumper while motor loses inertia
 
     private void setIntakePower(double power) {
         if (intake != null) intake.setPower(power);
@@ -142,23 +150,37 @@ public class Blue extends OpMode {
 
         // Flower intake bar
         if (gamepad1.dpad_down) {
-            if (rightsideofflower != null) rightsideofflower.setPosition(0.8);
+            if (rightsideofflower != null) rightsideofflower.setPosition(0.9);
             if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(0.1);
         } else {
             if (rightsideofflower != null) rightsideofflower.setPosition(0);
             if (leftflowerjohnegbert != null) leftflowerjohnegbert.setPosition(1);
         }
 
-        // Ball holder moves to feed position (0.765 OPEN) while triangle or left bumper is held, otherwise (0.975 CLOSED).
-        boolean isShootRequested = gamepad1.triangle || gamepad1.left_bumper || gamepad1.cross || gamepad1.circle || gamepad1.square;
+        // Track left bumper press/release state for intake delays
+        boolean isLeftBumperPressed = gamepad1.left_bumper;
+        if (isLeftBumperPressed) {
+            if (!leftBumperWasPressed) {
+                leftBumperPressTime = System.currentTimeMillis();
+                leftBumperWasPressed = true;
+            }
+            leftBumperReleaseTime = System.currentTimeMillis();
+            leftBumperTimerActive = true;
+        }
+
+        boolean isLeftBumperActive = isLeftBumperPressed || (leftBumperTimerActive && (System.currentTimeMillis() - leftBumperReleaseTime < LEFT_BUMPER_OFF_DELAY_MS));
+
+        // Shooting request (moves ballholder to 0.975 OPEN position so balls feed into flywheel)
+        boolean isShootRequested = gamepad1.triangle || gamepad1.cross || gamepad1.circle || gamepad1.square;
+
         if (isShootRequested) {
-            ballholder.setPosition(0.765); // 0.765 OPEN for shoot position
+            ballholder.setPosition(0.975); // 0.975 OPEN position for shooting
             if (!ballHolderWasOpen) {
                 ballHolderOpenStartTime = System.currentTimeMillis();
                 ballHolderWasOpen = true;
             }
         } else {
-            ballholder.setPosition(0.975); // 0.975 CLOSED for intake position
+            ballholder.setPosition(0.765); // 0.765 CLOSED position for intaking/holding
             ballHolderWasOpen = false;
         }
 
@@ -190,7 +212,7 @@ public class Blue extends OpMode {
             // Speed recovery latch: Requires velocity >= (targetVelocity - 10) RPM before feeding next ball
             shooterReady = measuredVelocity >= (targetVelocity - 10);
 
-            // Power intake when flywheel is ready AND servo has had 250ms to open to 0.765
+            // Power intake when flywheel is ready AND servo has had 250ms to open to 0.975
             if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
                 setIntakePower(1.0);
             } else {
@@ -204,14 +226,14 @@ public class Blue extends OpMode {
             shooterReady = false;
             shooter1.setPower(0);
             shooter2.setPower(0);
-            if (!gamepad1.right_bumper && !gamepad1.left_bumper) {
+            if (!gamepad1.right_bumper && !isLeftBumperActive) {
                 setIntakePower(0);
             }
         }
 
-        // Give manual intake and outtake commands priority over shooter-ready feeding.
-        if (gamepad1.left_bumper) {
-            if (shooterReady && (System.currentTimeMillis() - ballHolderOpenStartTime >= BALL_HOLDER_OPEN_DELAY_MS)) {
+        // Give manual left_bumper intake and right_bumper outtake commands priority over shooter-ready feeding.
+        if (isLeftBumperActive) {
+            if (isLeftBumperPressed && (System.currentTimeMillis() - leftBumperPressTime >= LEFT_BUMPER_ON_DELAY_MS)) {
                 setIntakePower(1.0);
             } else {
                 setIntakePower(0.0);
